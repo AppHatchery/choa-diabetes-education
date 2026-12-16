@@ -257,6 +257,11 @@ class CalculatorAViewController: UIViewController, UITextFieldDelegate, Calculat
     // Yago to add
     // The next button should not require the user to dismiss the keyboard, rather it should change by itself once the field is no longer empty. Alternatively test if tapping on the screen to dismiss the keyboard works like in the search feature, and make this end editing
     
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        // Digits only, capped at CalculatorInput.maxDigits so a pasted or held-down number can't overflow the dose math
+        CalculatorInput.allowsChange(to: textField.text, in: range, replacement: string)
+    }
+
     func textFieldDidEndEditing(_ textField: UITextField) {
         
         switch textField.tag {

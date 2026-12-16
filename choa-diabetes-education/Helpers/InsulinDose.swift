@@ -67,16 +67,25 @@ struct InsulinDose {
     }
 
     /// a/b + c/d = (a·d + c·b) / (b·d)
+    /// Falls back to a close approximation instead of crashing if the exact fraction won't fit in an Int.
     static func + (lhs: InsulinDose, rhs: InsulinDose) -> InsulinDose {
-        InsulinDose(
-            numerator: lhs.numerator * rhs.denominator + rhs.numerator * lhs.denominator,
-            denominator: lhs.denominator * rhs.denominator
-        )
+        let (ad, o1) = lhs.numerator.multipliedReportingOverflow(by: rhs.denominator)
+        let (cb, o2) = rhs.numerator.multipliedReportingOverflow(by: lhs.denominator)
+        let (sum, o3) = ad.addingReportingOverflow(cb)
+        let (bd, o4) = lhs.denominator.multipliedReportingOverflow(by: rhs.denominator)
+        guard !(o1 || o2 || o3 || o4) else {
+            return InsulinDose(approximating: lhs.exactUnitsDouble + rhs.exactUnitsDouble)
+        }
+        return InsulinDose(numerator: sum, denominator: bd)
     }
 
     var exactUnits: Float {
+        Float(exactUnitsDouble)
+    }
+
+    fileprivate var exactUnitsDouble: Double {
         guard denominator > 0 else { return 0 }
-        return Float(numerator) / Float(denominator)
+        return Double(numerator) / Double(denominator)
     }
 
     /// Rounds to the nearest step, halfway rounding up.
@@ -84,8 +93,16 @@ struct InsulinDose {
     /// Integer math keeps the boundaries exact, so a dose of exactly 10.25 isn't read as 10.2499.
     func roundedUnits(using rule: InsulinRoundingRule) -> Float {
         guard denominator > 0 else { return 0 }
-        let steps = (2 * rule.stepsPerUnit * numerator + denominator) / (2 * denominator)
-        return Float(steps) / Float(rule.stepsPerUnit)
+        let stepsPerUnit = rule.stepsPerUnit
+        // Overflow-checked: a huge entry (e.g. 19 digits pasted into a field) must not crash the app.
+        let (scaled, o1) = (2 * stepsPerUnit).multipliedReportingOverflow(by: numerator)
+        let (dividend, o2) = scaled.addingReportingOverflow(denominator)
+        let (divisor, o3) = denominator.multipliedReportingOverflow(by: 2)
+        guard !(o1 || o2 || o3) else {
+            let steps = (exactUnitsDouble * Double(stepsPerUnit)).rounded(.toNearestOrAwayFromZero)
+            return Float(steps / Double(stepsPerUnit))
+        }
+        return Float(dividend / divisor) / Float(stepsPerUnit)
     }
 
     /// "2.34 units" for a part that's rounded later as part of a total, otherwise the rounded "2.5 units".
@@ -93,5 +110,30 @@ struct InsulinDose {
     func displayText(rounded: Bool, using rule: InsulinRoundingRule) -> String {
         let units = rounded ? roundedUnits(using: rule).cleanString : exactUnits.preciseString
         return "\(units) \(units == "1" ? "unit" : "units")"
+    }
+}
+
+private extension InsulinDose {
+    /// Nearest thousandth of a unit; only used when the exact fraction would overflow.
+    /// (In an extension so the struct keeps its memberwise initializer.)
+    init(approximating units: Double) {
+        let thousandths = (units * 1000).rounded()
+        let limit = Double(Int.max / 4)
+        self.init(numerator: thousandths.isFinite ? Int(min(max(thousandths, -limit), limit)) : 0, denominator: 1000)
+    }
+}
+
+/// Input rules shared by every calculator text field.
+enum CalculatorInput {
+    /// Up to 6 digits (999,999), far more than any real carb count, blood sugar, ratio or factor.
+    /// Keeping entries short also keeps InsulinDose's integer math far from overflowing.
+    static let maxDigits = 6
+
+    /// For `textField(_:shouldChangeCharactersIn:replacementString:)`: digits only, at most `maxDigits` of them.
+    static func allowsChange(to currentText: String?, in range: NSRange, replacement: String) -> Bool {
+        guard replacement.allSatisfy({ $0.isASCII && $0.isNumber }) else { return false }
+        let current = currentText ?? ""
+        guard let swiftRange = Range(range, in: current) else { return false }
+        return current.replacingCharacters(in: swiftRange, with: replacement).count <= maxDigits
     }
 }

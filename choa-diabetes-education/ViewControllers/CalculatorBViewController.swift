@@ -260,6 +260,11 @@ class CalculatorBViewController: UIViewController, UITextFieldDelegate, Calculat
         // Removed clearing text to respect user input
     }
     
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        // Digits only, capped at CalculatorInput.maxDigits so a pasted or held-down number can't overflow the dose math
+        CalculatorInput.allowsChange(to: textField.text, in: range, replacement: string)
+    }
+
     func textFieldDidEndEditing(_ textField: UITextField) {
         
         switch textField.tag {

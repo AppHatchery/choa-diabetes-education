@@ -505,20 +505,8 @@ class CalculatorOnBoardingViewController: UIViewController {
 
 extension CalculatorOnBoardingViewController: UITextFieldDelegate {
     func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-        // Allow only numbers and decimal point
-        let allowedCharacters = CharacterSet(charactersIn: "0123456789")
-        let characterSet = CharacterSet(charactersIn: string)
-        
-        guard allowedCharacters.isSuperset(of: characterSet) else {
-            return false
-        }
-        
-        // Prevent multiple decimal points
-        if string == "." && textField.text?.contains(".") == true {
-            return false
-        }
-        
-        return true
+        // Digits only, capped at CalculatorInput.maxDigits so a huge saved value can't overflow the dose math later
+        CalculatorInput.allowsChange(to: textField.text, in: range, replacement: string)
     }
     
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {

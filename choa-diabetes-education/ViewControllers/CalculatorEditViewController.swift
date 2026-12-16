@@ -11,7 +11,7 @@ protocol CalculatorEditDelegate: AnyObject {
     func calculatorDidUpdateConstants()
 }
 
-class CalculatorEditViewController: UIViewController {
+class CalculatorEditViewController: UIViewController, UITextFieldDelegate {
     @IBOutlet weak var carbRatioField: UITextField!
     @IBOutlet weak var targetBloodSugarField: UITextField!
     @IBOutlet weak var correctionRatio: UITextField!
@@ -47,6 +47,11 @@ class CalculatorEditViewController: UIViewController {
         // Do any additional setup after loading the view.
         self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard)))
         
+        // Not connected in the storyboard: without this, the input rules below never run
+        for textField in editTextFields {
+            textField.delegate = self
+        }
+
         setupTrailingText()
         loadStoredConstants()
         pinButtonsAboveKeyboard()
@@ -166,17 +171,9 @@ class CalculatorEditViewController: UIViewController {
     }
     
     func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-        // Allow only numbers and decimal point
-        let allowedCharacters = CharacterSet(charactersIn: "0123456789.")
-        let characterSet = CharacterSet(charactersIn: string)
-        
-        // Check if the new character is allowed
-        guard allowedCharacters.isSuperset(of: characterSet) else {
-            return false
-        }
-        
-        // Prevent multiple decimal points
-        if string == "." && textField.text?.contains(".") == true {
+        // Digits only (saving rejects decimals anyway), capped at CalculatorInput.maxDigits
+        // so a huge saved value can't feed every later calculation
+        guard CalculatorInput.allowsChange(to: textField.text, in: range, replacement: string) else {
             return false
         }
         
